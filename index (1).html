@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nyota: animated invite maker</title>
+<meta name="description" content="Type your event details, pick a theme, download an animated video invite. Runs entirely in your browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;700&family=Rozha+One&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#2b1420;--soft:#6f5561;--line:#dccdd2;--bg:#f6eff0;--card:#fff;--accent:#a3193f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 Mukta,"Noto Sans Devanagari",system-ui,sans-serif}
+main{max-width:1120px;margin:0 auto;padding:28px 20px 48px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:40px;align-items:start}
+header{max-width:1120px;margin:0 auto;padding:28px 20px 0}
+h1{font:400 40px/1.1 "Rozha One",Georgia,serif;margin:0;color:var(--accent)}
+header p{margin:6px 0 0;color:var(--soft);max-width:60ch}
+form{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+label,legend{font-weight:600;font-size:15px}
+label{display:block}
+.wide{grid-column:1/-1}
+input,select{display:block;width:100%;margin-top:4px;padding:10px 12px;min-height:44px;font:inherit;font-weight:400;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+.themes{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:6px}
+.themes label{position:relative;font-weight:600;font-size:14px;text-align:center;cursor:pointer}
+.themes input{position:absolute;opacity:0;inset:0;height:100%;margin:0;cursor:pointer}
+.themes canvas{display:block;width:100%;border-radius:8px;outline:2px solid transparent;outline-offset:2px;margin-bottom:6px}
+.themes input:checked+canvas{outline-color:var(--accent)}
+.themes input:focus-visible+canvas{outline:3px solid #1b62c4}
+#own{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px;border:1px solid var(--line);border-radius:8px}
+[hidden]{display:none!important}
+#own input[type=color]{padding:4px;height:44px;cursor:pointer}
+#own input[type=range]{padding:0;accent-color:var(--accent)}
+.stage{position:sticky;top:20px;text-align:center}
+#view{max-width:100%;max-height:68vh;border-radius:12px;box-shadow:0 10px 30px #2b142033;background:#4b0d22}
+.bar{display:flex;gap:10px;align-items:center;margin:14px 0}
+.bar input{margin:0;padding:0;flex:1;accent-color:var(--accent)}
+button{font:600 16px/1.2 Mukta,system-ui,sans-serif;min-height:44px;padding:10px 18px;border-radius:8px;border:1px solid var(--accent);background:transparent;color:var(--accent);cursor:pointer}
+button.main{background:var(--accent);color:#fff}
+button:disabled{opacity:.55;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #1b62c4;outline-offset:2px}
+.acts{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+#msg{min-height:3em;margin:12px 0 0;color:var(--soft)}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr);gap:24px}.stage{position:static;order:-1}#view{max-height:56vh}}
+@media(max-width:460px){form{grid-template-columns:minmax(0,1fr)}.themes{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Nyota</h1>
+  <p>Fill in your event, pick a theme, and download an animated video invite. Nothing you type is uploaded.</p>
+</header>
+<main>
+  <form id="form" autocomplete="off">
+    <label class="wide">Who is inviting <input name="host" maxlength="60"></label>
+    <label class="wide">Event name <input name="title" maxlength="60"></label>
+    <label class="wide">Tagline <input name="tag" maxlength="90"></label>
+    <label>Date <input name="date" type="date"></label>
+    <label>Time <input name="time" type="time"></label>
+    <label class="wide">Venue <input name="venue" maxlength="90"></label>
+    <label class="wide">Closing note <input name="note" maxlength="80"></label>
+    <label>Invite language <select name="lang"><option value="en">English</option><option value="hi">हिन्दी</option></select></label>
+    <label>Shape <select name="shape"><option value="tall">Tall, for WhatsApp status</option><option value="square">Square, for posts</option><option value="wide">Wide, for screens</option></select></label>
+    <fieldset class="wide"><legend>Theme</legend><div class="themes" id="themes"></div></fieldset>
+    <div class="wide" id="own" role="group" aria-label="Your own theme" hidden>
+      <label>Background, top <input type="color" name="c1"></label>
+      <label>Background, bottom <input type="color" name="c2"></label>
+      <label>Text <input type="color" name="ink"></label>
+      <label>Highlight text <input type="color" name="hot"></label>
+      <label class="wide">Floating shapes <select name="motif"><option value="confetti">Confetti</option><option value="petals">Petals</option><option value="sparkles">Sparkles</option><option value="none">None</option></select></label>
+      <label class="wide">Background photo (optional) <input type="file" id="photo" accept="image/*"></label>
+      <label class="wide" id="dimBox" hidden>Colour over the photo <input type="range" name="dim" min="0" max="90"></label>
+      <button type="button" id="noPhoto" class="wide" hidden>Remove photo</button>
+    </div>
+  </form>
+  <section class="stage" aria-label="Preview">
+    <canvas id="view" role="img" aria-label="Animated invite preview"></canvas>
+    <div class="bar"><button type="button" id="play">Pause</button><input id="seek" type="range" min="0" max="12" step="0.01" value="0" aria-label="Position in the video"></div>
+    <div class="acts"><button type="button" class="main" id="save">Download video</button><button type="button" id="still">Download image</button><button type="button" id="link">Copy link</button></div>
+    <p id="msg" role="status"></p>
+  </section>
+</main>
+<script>
+"use strict";
+const DUR = 12, TAU = Math.PI * 2;
+const $ = id => document.getElementById(id);
+const form = $("form"), view = $("view"), ctx = view.getContext("2d");
+const SHAPES = { tall: [1080, 1920], square: [1080, 1080], wide: [1920, 1080] };
+const WORDS = { en: { invite: "invites you to", at: "at" }, hi: { invite: "आपको सादर आमंत्रित करते हैं", at: "समय" } };
+
+/* ---------- small helpers ---------- */
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const ease = v => 1 - Math.pow(1 - clamp(v), 3);
+// Seeded pseudo-random, so every frame depends only on time and seeking works.
+const rnd = n => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
+function fillBg(c, W, H, stops) {
+  const g = c.createLinearGradient(0, 0, 0, H);
+  stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s));
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+}
+
+/* ---------- themes: each paints a full background for time t ---------- */
+function flower(c, x, y, r, a, b) {
+  c.fillStyle = a;
+  for (let i = 0; i < 9; i++) { const k = i / 9 * TAU; c.beginPath(); c.arc(x + Math.cos(k) * r * .62, y + Math.sin(k) * r * .62, r * .42, 0, TAU); c.fill(); }
+  c.fillStyle = b; c.beginPath(); c.arc(x, y, r * .6, 0, TAU); c.fill();
+}
+const THEMES = {
+  marigold: { name: "Marigold", ink: "#fff3d6", hot: "#ffc83d", draw(c, W, H, t, u) {
+    fillBg(c, W, H, ["#8c1a3a", "#4b0d22"]);
+    for (let i = 0; i < 26; i++) {
+      const sp = .05 + rnd(i) * .06, y = ((rnd(i + 50) + t * sp) % 1.1 - .05) * H;
+      const x = rnd(i + 90) * W + Math.sin(t + i) * 30 * u;
+      c.save(); c.translate(x, y); c.rotate(t * (rnd(i) - .5) * 2 + i); c.globalAlpha = .55;
+      c.fillStyle = i % 2 ? "#f59a1b" : "#ffc83d"; c.beginPath(); c.ellipse(0, 0, 13 * u, 7 * u, 0, 0, TAU); c.fill(); c.restore();
+    }
+    const n = Math.round(W / (108 * u));
+    for (let s = 0; s <= n; s++) {
+      const edge = Math.abs(s / n - .5) * 2, drop = ease(t / 1.4 - s * .03);
+      const count = Math.round(3 + edge ** 4 * H / u / 75);
+      for (let k = 0; k < count; k++) {
+        const x = s / n * W + Math.sin(t * 1.3 + s) * k * 1.6 * u;
+        const y = k * 46 * u - (1 - drop) * count * 48 * u;
+        flower(c, x, y, 27 * u, (k + s) % 2 ? "#e8790c" : "#f7b322", (k + s) % 2 ? "#ff9d2b" : "#ffd35c");
+      }
+    }
+  } },
+  stage: { name: "Stage", ink: "#ffffff", hot: "#ffd98a", draw(c, W, H, t, u) {
+    fillBg(c, W, H, ["#0d1636", "#1c2b63"]);
+    for (let i = 0; i < 4; i++) {
+      const x = W * (i + .5) / 4, tip = W / 2 + Math.sin(t * .7 + i * 1.7) * W * .4;
+      const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#ffe6a855"); g.addColorStop(1, "#ffe6a800");
+      c.fillStyle = g; c.beginPath(); c.moveTo(x - 12 * u, 0); c.lineTo(x + 12 * u, 0); c.lineTo(tip + 190 * u, H); c.lineTo(tip - 190 * u, H); c.fill();
+    }
+    c.fillStyle = "#0a1029"; c.beginPath(); c.ellipse(W / 2, H * 1.03, W * .75, H * .11, 0, 0, TAU); c.fill();
+    const half = W * (.51 - .42 * ease((t - .3) / 1.8)), folds = 7;
+    for (const side of [0, 1]) for (let f = 0; f < folds; f++) {
+      const w = half / folds, x = side ? W - (f + 1) * w : f * w;
+      const g = c.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, "#6d0f1e"); g.addColorStop(.5, "#c9263e"); g.addColorStop(1, "#6d0f1e");
+      c.fillStyle = g; c.fillRect(x - 1, 0, w + 2, H);
+    }
+    const sc = 9;
+    for (let i = 0; i < sc; i++) {
+      const w = W / sc;
+      c.fillStyle = "#a81c33"; c.beginPath(); c.ellipse((i + .5) * w, 0, w * .56, 120 * u, 0, 0, Math.PI); c.fill();
+      c.strokeStyle = "#ffd98a"; c.lineWidth = 7 * u; c.beginPath(); c.ellipse((i + .5) * w, 0, w * .56, 120 * u, 0, 0, Math.PI); c.stroke();
+    }
+  } },
+  kites: { name: "Kites", ink: "#1d2a5b", hot: "#b3203f", draw(c, W, H, t, u) {
+    fillBg(c, W, H, ["#7fcfe6", "#fdf0d0"]);
+    const cols = ["#e23b52", "#f7a823", "#27834f", "#5a3fa0", "#e8661c"];
+    for (let i = 0; i < 9; i++) {
+      const low = i % 3 === 2, inn = ease(t / 1.6 - i * .08);
+      const bx = W * ((i * .37 + .1) % 1), by = low ? H * (.84 + rnd(i) * .1) : H * (.05 + rnd(i + 4) * .17);
+      const x = bx + Math.sin(t * .8 + i * 2) * 45 * u, y = by + Math.cos(t * 1.1 + i) * 24 * u + (1 - inn) * H * .5;
+      const r = (55 + rnd(i + 9) * 40) * u, tilt = Math.sin(t + i) * .3;
+      c.strokeStyle = "#1d2a5b55"; c.lineWidth = 2 * u; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 60 * u, (y + H) / 2, W * .5 + (i - 4) * 60 * u, H * 1.05); c.stroke();
+      c.save(); c.translate(x, y); c.rotate(tilt);
+      c.fillStyle = cols[i % 5]; c.beginPath(); c.moveTo(0, -r); c.lineTo(r * .85, 0); c.lineTo(0, r); c.lineTo(-r * .85, 0); c.fill();
+      c.fillStyle = cols[(i + 1) % 5]; c.beginPath(); c.moveTo(0, -r); c.lineTo(r * .85, 0); c.lineTo(0, 0); c.fill();
+      c.beginPath(); c.moveTo(0, r * .9); c.lineTo(r * .3, r * 1.35); c.lineTo(-r * .3, r * 1.35); c.fill(); c.restore();
+    }
+  } },
+  lanterns: { name: "Lanterns", ink: "#fff6e0", hot: "#ffb85c", draw(c, W, H, t, u) {
+    fillBg(c, W, H, ["#071c24", "#14505a"]);
+    for (let i = 0; i < 60; i++) { c.globalAlpha = .3 + .5 * Math.abs(Math.sin(t + i)); c.fillStyle = "#fff6e0"; c.beginPath(); c.arc(rnd(i) * W, rnd(i + 200) * H * .7, (1 + rnd(i + 7) * 2) * u, 0, TAU); c.fill(); }
+    c.globalAlpha = 1;
+    for (let i = 0; i < 16; i++) {
+      const z = .4 + rnd(i + 3) * .8, lane = i % 2 ? rnd(i) * .1 : .9 + rnd(i) * .1;
+      const x = lane * W + Math.sin(t * .6 + i) * 18 * u, y = (1.15 - ((rnd(i + 30) + t * .045 * z) % 1.3)) * H, s = 62 * z * u;
+      const g = c.createRadialGradient(x, y, 0, x, y, s * 2.6); g.addColorStop(0, "#ffae4a66"); g.addColorStop(1, "#ffae4a00");
+      c.fillStyle = g; c.fillRect(x - s * 2.6, y - s * 2.6, s * 5.2, s * 5.2);
+      const b = c.createLinearGradient(0, y - s, 0, y + s); b.addColorStop(0, "#e8661c"); b.addColorStop(1, "#ffe09a");
+      c.fillStyle = b; c.beginPath(); c.moveTo(x - s * .55, y - s * .8); c.quadraticCurveTo(x, y - s * 1.15, x + s * .55, y - s * .8); c.lineTo(x + s * .42, y + s * .8); c.lineTo(x - s * .42, y + s * .8); c.fill();
+    }
+  } },
+  custom: { name: "Your own", get ink() { return data.ink; }, get hot() { return data.hot; }, draw(c, W, H, t, u) {
+    if (photo) {
+      const k = Math.max(W / photo.width, H / photo.height) * (1 + t * .006), w = photo.width * k, h = photo.height * k;
+      c.drawImage(photo, (W - w) / 2, (H - h) / 2, w, h);
+      c.globalAlpha = clamp(data.dim / 100);
+    }
+    fillBg(c, W, H, [data.c1, data.c2]); c.globalAlpha = 1;
+    if (data.motif === "none") return;
+    for (let i = 0; i < 44; i++) {
+      const x = rnd(i + 90) * W + Math.sin(t + i) * 30 * u, s = (9 + rnd(i + 5) * 9) * u;
+      const y = ((rnd(i + 50) + t * (.04 + rnd(i) * .06)) % 1.1 - .05) * H;
+      c.save(); c.translate(x, data.motif === "sparkles" ? rnd(i + 50) * H : y);
+      c.fillStyle = i % 3 ? data.hot : data.ink; c.globalAlpha = .5; c.beginPath();
+      if (data.motif === "sparkles") {
+        const q = s * 1.8 * Math.abs(Math.sin(t * 1.2 + i)); c.moveTo(0, -q);
+        for (const [a, b] of [[q, 0], [0, q], [-q, 0], [0, -q]]) c.quadraticCurveTo(0, 0, a, b);
+      } else {
+        c.rotate(t * (rnd(i) - .5) * 3 + i);
+        if (data.motif === "petals") c.ellipse(0, 0, s, s * .5, 0, 0, TAU); else c.rect(-s * .8, -s * .4, s * 1.6, s * .8);
+      }
+      c.fill(); c.restore();
+    }
+  } }
+};
+
+/* ---------- text ---------- */
+const DISPLAY = '"Rozha One","Noto Serif Devanagari",Georgia,serif', BODY = 'Mukta,"Noto Sans Devanagari",system-ui,sans-serif';
+function layout(c, item, maxW, u) {
+  let size = item.size * u, lines;
+  for (;;) {
+    c.font = (item.bold ? "600 " : "400 ") + size + "px " + (item.body ? BODY : DISPLAY);
+    lines = []; let line = [];
+    for (const w of item.text.split(/\s+/)) {
+      if (line.length && c.measureText([...line, w].join(" ")).width > maxW) { lines.push(line); line = []; }
+      line.push(w);
+    }
+    if (line.length) lines.push(line);
+    const wide = lines.some(l => c.measureText(l.join(" ")).width > maxW);
+    if ((!wide && lines.length <= (item.max || 3)) || size < 22 * u) break;
+    size *= .93;
+  }
+  return { ...item, size, lines, font: c.font, lh: size * 1.24 };
+}
+// Words rise in one at a time. Whole words keep Devanagari ligatures intact.
+function textScene(c, W, H, u, t, from, to, items) {
+  const local = t - from;
+  if (local < 0 || t > to) return;
+  const out = to >= DUR ? 1 : clamp((to - t) / .45), maxW = Math.min(W * .74, 1250 * u);
+  const blocks = items.filter(i => i.text.trim()).map(i => layout(c, { ...i, text: i.text.trim() }, maxW, u));
+  const gap = b => (b.gap ?? 26) * u;
+  const total = blocks.reduce((s, b, i) => s + b.lines.length * b.lh + (i ? gap(b) : 0), 0);
+  const limit = H * .7, k = Math.min(1, limit / total);
+  c.save(); c.translate(W / 2, H * .52); c.scale(k, k);
+  let y = -total / 2, n = 0;
+  c.textBaseline = "middle"; c.textAlign = "left";
+  blocks.forEach((b, i) => {
+    if (i) y += gap(b);
+    c.font = b.font; c.fillStyle = b.color;
+    for (const line of b.lines) {
+      let x = -c.measureText(line.join(" ")).width / 2;
+      for (const w of line) {
+        const p = ease((local - .15 - n * .09) / .6);
+        c.globalAlpha = p * out; c.fillText(w, x, y + b.lh / 2 + (1 - p) * 50 * u);
+        x += c.measureText(w + " ").width; n++;
+      }
+      y += b.lh;
+    }
+    n += 1;
+  });
+  c.restore();
+}
+function when(d) {
+  const loc = d.lang === "hi" ? "hi-IN" : "en-IN", at = new Date(d.date + "T" + (d.time || "00:00"));
+  if (!d.date || isNaN(at)) return ["", ""];
+  return [at.toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
+    d.time ? WORDS[d.lang].at + " " + at.toLocaleTimeString(loc, { hour: "numeric", minute: "2-digit" }) : ""];
+}
+function draw(c, W, H, t, d, words = true) {
+  const u = Math.min(W, H) / 1080, th = THEMES[d.theme];
+  c.clearRect(0, 0, W, H); c.save(); th.draw(c, W, H, t, u); c.restore();
+  if (!words) return;
+  const [day, time] = when(d);
+  textScene(c, W, H, u, t, .9, 3.9, [
+    { text: d.host, size: 104, color: th.ink },
+    { text: d.host.trim() ? WORDS[d.lang].invite : "", size: 50, color: th.hot, body: 1, bold: 1 }]);
+  textScene(c, W, H, u, t, 3.9, 7.3, [
+    { text: d.title, size: 200, color: th.hot },
+    { text: d.tag, size: 54, color: th.ink, body: 1 }]);
+  textScene(c, W, H, u, t, 7.3, DUR, [
+    { text: d.title, size: 84, color: th.hot, max: 2 },
+    { text: day, size: 74, color: th.ink, gap: 50 },
+    { text: time, size: 54, color: th.ink, body: 1, bold: 1, gap: 8 },
+    { text: d.venue, size: 54, color: th.ink, body: 1, gap: 40 },
+    { text: d.note, size: 44, color: th.hot, body: 1, bold: 1, gap: 50 }]);
+}
+
+/* ---------- state ---------- */
+const soon = new Date(Date.now() + 14 * 864e5);
+const START = { host: "The Drama Club", title: "Winter Cultural Night", tag: "One evening of music, dance and theatre", date: [soon.getFullYear(), String(soon.getMonth() + 1).padStart(2, "0"), String(soon.getDate()).padStart(2, "0")].join("-"), time: "18:00", venue: "Main Auditorium", note: "Bring your friends", lang: "en", shape: "tall", theme: "marigold", c1: "#2a1a5e", c2: "#0f0a2a", ink: "#ffffff", hot: "#ffc45c", motif: "confetti", dim: "55" };
+let photo = null, ownThumb = null;
+let data = { ...START }, t = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, recording = false, last = 0;
+try {
+  const got = JSON.parse(decodeURIComponent(location.hash.slice(1)) || "{}");
+  for (const k in START) if (typeof got[k] === "string") data[k] = got[k].slice(0, 90);
+} catch { /* a damaged link just opens the defaults */ }
+if (!THEMES[data.theme]) data.theme = "marigold";
+if (!SHAPES[data.shape]) data.shape = "tall";
+if (!WORDS[data.lang]) data.lang = "en";
+for (const k of ["c1", "c2", "ink", "hot"]) if (!/^#[0-9a-f]{6}$/i.test(data[k])) data[k] = START[k];
+if (!["confetti", "petals", "sparkles", "none"].includes(data.motif)) data.motif = START.motif;
+if (!(data.dim >= 0 && data.dim <= 90)) data.dim = START.dim;
+
+for (const [id, th] of Object.entries(THEMES)) {
+  const l = document.createElement("label"), i = document.createElement("input"), c = document.createElement("canvas");
+  i.type = "radio"; i.name = "theme"; i.value = id; c.width = 180; c.height = 220;
+  l.append(i, c, th.name); $("themes").append(l);
+  draw(c.getContext("2d"), 180, 220, 5, { ...data, theme: id }, false);
+  if (id === "custom") ownThumb = c;
+}
+for (const k in START) form.elements[k].value = data[k];
+
+function resize() { [view.width, view.height] = SHAPES[data.shape]; }
+function paint() { draw(ctx, view.width, view.height, t, data); $("seek").value = t; }
+function showOwn() {
+  $("own").hidden = data.theme !== "custom"; $("dimBox").hidden = $("noPhoto").hidden = !photo;
+  draw(ownThumb.getContext("2d"), 180, 220, 5, { ...data, theme: "custom" }, false);
+}
+function setPlay(p) { playing = p; $("play").textContent = p ? "Pause" : "Play"; }
+const say = m => { $("msg").textContent = m; };
+
+form.addEventListener("submit", e => e.preventDefault());
+form.addEventListener("input", e => {
+  const shape = data.shape;
+  data = Object.fromEntries(new FormData(form));
+  if (data.shape !== shape) resize();
+  showOwn();
+  // Jump to the scene that shows the field being edited.
+  const at = { host: 3.2, title: 6, tag: 6, date: 11, time: 11, venue: 11, note: 11 }[e.target.name];
+  if (at) { t = at; setPlay(false); }
+  paint();
+});
+$("photo").onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try {
+    const img = await createImageBitmap(file), k = Math.min(1, 2200 / Math.max(img.width, img.height));
+    photo = document.createElement("canvas"); photo.width = Math.max(1, Math.round(img.width * k)); photo.height = Math.max(1, Math.round(img.height * k));
+    photo.getContext("2d").drawImage(img, 0, 0, photo.width, photo.height); img.close();
+    say("Photo added. It stays on this device.");
+  } catch { e.target.value = ""; photo = null; say("That photo couldn't be opened. Try a JPG or PNG."); }
+  showOwn(); paint();
+};
+$("noPhoto").onclick = () => { photo = null; $("photo").value = ""; showOwn(); paint(); say("Photo removed."); };
+$("play").onclick = () => { if (!playing && t >= DUR - .05) t = 0; setPlay(!playing); };
+$("seek").oninput = e => { t = +e.target.value; setPlay(false); paint(); };
+
+function frame(now) {
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  if (playing && !recording) { t = (t + dt) % DUR; paint(); }
+  requestAnimationFrame(frame);
+}
+
+function fileName(ext) { return (data.title.trim().replace(/[^\p{L}\p{M}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "invite") + "." + ext; }
+function download(blob, name) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+$("still").onclick = () => {
+  const c = document.createElement("canvas"); c.width = view.width; c.height = view.height;
+  draw(c.getContext("2d"), c.width, c.height, 11.5, data);
+  c.toBlob(b => { download(b, fileName("png")); say("Image downloaded."); });
+};
+$("link").onclick = async () => {
+  const url = location.href.split("#")[0] + "#" + encodeURIComponent(JSON.stringify(data));
+  try { await navigator.clipboard.writeText(url); say("Link copied. It contains the details you typed." + (photo && data.theme === "custom" ? " Your photo is not included." : "")); }
+  catch { history.replaceState(null, "", url); say("Copy the link from the address bar. It contains the details you typed."); }
+};
+$("save").onclick = () => {
+  const type = ["video/mp4;codecs=avc1.640028", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find(x => window.MediaRecorder && MediaRecorder.isTypeSupported(x));
+  if (!type || !view.captureStream) return say("This browser can't record video. Try the latest Chrome or Edge.");
+  let rec; const chunks = [], stream = view.captureStream(30);
+  try { rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8e6 }); }
+  catch { return say("Recording couldn't start. Try the latest Chrome or Edge."); }
+  const locked = [...form.elements, $("play"), $("seek"), $("save"), $("still"), $("link")];
+  const done = m => { recording = false; locked.forEach(e => e.disabled = false); stream.getTracks().forEach(s => s.stop()); say(m); };
+  let failed = false, begun = 0;
+  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  rec.onerror = () => { failed = true; done("Recording failed. Please try again."); };
+  rec.onstop = () => {
+    if (failed) return;
+    const ext = type.includes("mp4") ? "mp4" : "webm";
+    download(new Blob(chunks, { type: type.split(";")[0] }), fileName(ext));
+    done("Video downloaded." + (ext === "webm" ? " It is a WebM file. Some apps only take MP4, which the latest Chrome can save." : ""));
+  };
+  recording = true; locked.forEach(e => e.disabled = true); t = 0; paint(); rec.start(500);
+  const step = now => {
+    if (failed) return;
+    begun ||= now; t = Math.min(DUR - .001, (now - begun) / 1000); paint();
+    say("Recording, " + Math.ceil(DUR - t) + " seconds left. Keep this tab open.");
+    if (now - begun < DUR * 1000) requestAnimationFrame(step); else rec.stop();
+  };
+  requestAnimationFrame(step);
+};
+
+resize(); showOwn(); setPlay(playing); if (!playing) t = 11.5; paint();
+Promise.all(["400 40px 'Rozha One'", "400 40px Mukta", "600 40px Mukta"].map(f => document.fonts.load(f, "Aआ"))).then(paint, () => {});
+requestAnimationFrame(n => { last = n; frame(n); });
+</script>
+</body>
+</html>
